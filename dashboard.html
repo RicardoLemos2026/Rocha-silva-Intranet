@@ -410,7 +410,7 @@ let sHtml = `<div class="sched-container animate a3">
   <div class="sched-top">
     <div>
       <div class="sched-title">${outubro.name} 2026</div>
-      <div class="sched-subtitle">${semanasFechadas} de ${outubro.weeks.length} semanas fechadas + 1 em fechamento (MaidPad)</div>
+      <div class="sched-subtitle">${semanasFechadas} de ${outubro.weeks.length} semanas fechadas${outubro.weeks.some(w=>w.emFechamento)?" + 1 em fechamento":""} (MaidPad)</div>
     </div>
     <div class="sched-kpis">
       <div class="sched-kpi"><div class="sched-kpi-label">Realizado</div><div class="sched-kpi-val" style="color:var(--pink)">${fmt(realSet)}</div></div>

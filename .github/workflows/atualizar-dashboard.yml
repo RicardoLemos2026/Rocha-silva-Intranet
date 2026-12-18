@@ -1,0 +1,58 @@
+name: Atualizar dashboard
+
+on:
+  schedule:
+    # a cada 30 minutos (horário UTC); só faz algo se a planilha mudou
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+    inputs:
+      forcar:
+        description: "Reprocessar mesmo sem mudança na planilha"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: atualizar-dashboard
+  cancel-in-progress: false
+
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependências
+        run: pip install -r scripts/requirements.txt
+
+      - name: Verificar e baixar planilha do Google Drive
+        id: baixar
+        env:
+          GDRIVE_SA_JSON: ${{ secrets.GDRIVE_SA_JSON }}
+          GDRIVE_FILE_ID: ${{ secrets.GDRIVE_FILE_ID }}
+        run: |
+          python scripts/baixar_planilha.py "$RUNNER_TEMP/planilha.xlsx" scripts/planilha-ultima-versao.txt \
+            ${{ inputs.forcar && '--forcar' || '' }}
+
+      - name: Gerar dashboard
+        if: steps.baixar.outputs.mudou == 'true'
+        run: |
+          python scripts/atualizar_dashboard.py "$RUNNER_TEMP/planilha.xlsx" --html dashboard.html
+          echo "${{ steps.baixar.outputs.modificado }}" > scripts/planilha-ultima-versao.txt
+
+      - name: Commit e push
+        if: steps.baixar.outputs.mudou == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dashboard.html scripts/planilha-ultima-versao.txt
+          if git diff --cached --quiet; then echo "Nada mudou."; exit 0; fi
+          git commit -m "Atualização automática $(TZ=America/Sao_Paulo date +%d/%m) (planilha de $(TZ=America/Sao_Paulo date -d '${{ steps.baixar.outputs.modificado }}' '+%d/%m %H:%M'))"
+          for i in 1 2 3; do git pull --rebase && git push && exit 0; sleep 5; done
+          exit 1
